@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#06231c"><title>كارني</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box;font-family:system-ui,sans-serif}
+body{margin:0;background:#04110d;color:#eafaf4;font-size:17px}
+main{max-width:520px;margin:auto;padding:14px 14px 40px}
+.card{background:#0c2a21;border-radius:16px;padding:14px;margin:10px 0}
+.big{font-size:34px;font-weight:700}
+button,input{width:100%;border:0;border-radius:12px;padding:14px;font-size:17px;margin:5px 0}
+input{background:#12372c;color:#fff}
+button{background:#72e3c2;color:#04110d;font-weight:700;cursor:pointer}
+button.red{background:#ff9a85}button.ghost{background:#12372c;color:#eafaf4}
+.row{display:flex;gap:8px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.item small{display:block;opacity:.7}
+.item button{width:auto;padding:8px 12px}
+.due{color:#ff9a85}.ok{color:#72e3c2}
+#msg{color:#ffd37a;min-height:1.4em}
+textarea{width:100%;height:110px;border-radius:12px;background:#12372c;color:#fff;border:0;padding:10px;direction:ltr}
+</style></head><body><main id="app"></main>
+<script>
+const KEY='carnet-v1';let db=[],view=null,q='',note='',pending=null,backup=false;
+try{db=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){note='ما تسجلش! المتصفح مانع الحفظ'}}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const bal=c=>c.ops.reduce((s,o)=>s+o.a,0)/100;
+const $=id=>document.getElementById(id);
+const digits=s=>s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[\s.-]/g,'');
+function render(){
+ const c=db.find(x=>x.id===view);let h='<div id="msg">'+esc(note)+'</div>';note='';
+ if(backup){h+='<button class="ghost" data-a="home">رجوع</button><div class="card">كوبي هاد النص وحطو فبلاصة آمنة (مثلا صيفطو لراسك فالواتساب). باش ترجع المعطيات، لصق النص هنا وبرك استرجاع.<textarea id="bk">'+esc(JSON.stringify(db))+'</textarea><button data-a="copy">كوبي</button><button class="red" data-a="restore">استرجاع</button></div>'}
+ else if(c){const b=bal(c);
+  h+='<button class="ghost" data-a="home">رجوع</button><div class="card"><b>'+esc(c.name)+'</b> — '+esc(c.phone)+'<div class="big '+(b>0?'due':'ok')+'">'+b+' درهم</div>'+(b>0?'الباقي عليه':b<0?'عندو فلوس سابقة':'الحساب خالص')+'</div>';
+  h+='<input id="amt" inputmode="decimal" placeholder="المبلغ بالدرهم"><input id="nt" placeholder="ملاحظة (اختياري)"><div class="row"><button class="red" data-a="credit">كريدي +</button><button data-a="pay">خلاص −</button></div>';
+  if(b>0)h+='<a href="https://wa.me/212'+c.phone.slice(1)+'?text='+encodeURIComponent('السلام عليكم '+c.name+'، غير للتذكير: الباقي فالكارني '+b+' درهم. شكرا بزاف.')+'" target="_blank" rel="noopener"><button class="ghost">تذكير فالواتساب</button></a>';
+  c.ops.slice().reverse().forEach(o=>{h+='<div class="card item"><div>'+(o.a>0?'كريدي':'خلاص')+'<small>'+esc(o.n)+' '+esc(o.d)+'</small></div><b class="'+(o.a>0?'due':'ok')+'">'+o.a/100+'</b><button class="ghost" data-a="delop" data-id="'+o.id+'">'+(pending===o.id?'أكد المسح':'مسح')+'</button></div>'});
+  h+='<button class="ghost" data-a="delc">'+(pending==='c'?'أكد: مسح الزبون وكل حسابو':'مسح الزبون')+'</button>';
+ }else{
+  h+='<div class="card">مجموع الكريدي<div class="big">'+db.reduce((s,c)=>s+Math.round(Math.max(0,bal(c))*100),0)/100+' درهم</div></div><div class="card"><input id="nm" placeholder="سمية الزبون"><input id="ph" inputmode="tel" placeholder="النمرة 06XXXXXXXX"><button data-a="add">+ زبون جديد</button></div><input id="q" placeholder="قلب بالسمية ولا النمرة" value="'+esc(q)+'"><div id="list">'+list()+'</div><button class="ghost" data-a="bk">النسخة الاحتياطية</button>';
+ }
+ $('app').innerHTML=h;
+ if($('q'))$('q').oninput=e=>{q=e.target.value;$('list').innerHTML=list()};
+}
+function list(){return db.filter(c=>(c.name+c.phone).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>bal(b)-bal(a)).map(c=>'<div class="card item" data-a="open" data-id="'+c.id+'"><div>'+esc(c.name)+'<small>'+esc(c.phone)+'</small></div><b class="'+(bal(c)>0?'due':'ok')+'">'+bal(c)+' درهم</b></div>').join('')}
+$('app').onclick=e=>{
+ const t=e.target.closest('[data-a]');if(!t)return;const a=t.dataset.a,id=t.dataset.id,c=db.find(x=>x.id===view);
+ if(a!=='delop'&&a!=='delc')pending=null;
+ if(a==='home'){view=null;backup=false}
+ if(a==='open')view=id;
+ if(a==='bk')backup=true;
+ if(a==='add'){const n=$('nm').value.trim(),p=digits($('ph').value);
+  if(!n||!/^0[567]\d{8}$/.test(p)){$('msg').textContent='دخل السمية ونمرة فيها 10 أرقام كتبدا بـ 05 ولا 06 ولا 07';return}
+  view=Date.now().toString(36);db.push({id:view,name:n,phone:p,ops:[]});save()}
+ if(a==='credit'||a==='pay'){const v=Math.round(parseFloat(digits($('amt').value.replace(/[,٫]/g,'#')).replace('#','.'))*100);
+  if(!(v>0)){$('msg').textContent='دخل مبلغ صحيح';return}
+  c.ops.push({id:Date.now().toString(36),a:a==='pay'?-v:v,n:$('nt').value.trim(),d:new Date().toLocaleDateString('fr-MA')});save()}
+ if(a==='delop'){if(pending===id){c.ops=c.ops.filter(o=>o.id!==id);pending=null;save()}else pending=id}
+ if(a==='delc'){if(pending==='c'){db=db.filter(x=>x!==c);view=null;pending=null;save()}else pending='c'}
+ if(a==='copy'){$('bk').select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}$('msg').textContent=ok?'تكوبيا':'كوبي بيدك';return}
+ if(a==='restore'){try{const d=JSON.parse($('bk').value);if(!Array.isArray(d)||!d.every(x=>typeof x.id==='string'&&/^\w+$/.test(x.id)&&typeof x.name==='string'&&/^0[567]\d{8}$/.test(x.phone)&&Array.isArray(x.ops)&&x.ops.every(o=>/^\w+$/.test(o.id)&&Number.isInteger(o.a))))throw 0;db=d;note='ترجعات المعطيات';backup=false;save()}catch(e){$('msg').textContent='النص ماشي صحيح';return}}
+ render();
+};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+render();
+</script></body></html>
